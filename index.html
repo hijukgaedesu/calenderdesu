@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>마스킹테이프 캘린더</title>
+<style>
+:root{--bg:#fff;--line:rgba(0,0,0,.13);--ink:#2b2b2b;--mute:#9a9a9a}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:"Pretendard","Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif;transition:background .25s}
+.wrap{max-width:980px;margin:0 auto;padding:18px 18px 24px}
+header{display:flex;align-items:baseline;gap:10px;margin-bottom:14px}
+h1{font-size:20px;font-weight:600;margin:0;letter-spacing:-.02em;flex:1}
+button{font:inherit;color:inherit;background:none;border:1px solid var(--line);border-radius:6px;padding:4px 10px;cursor:pointer}
+button:hover{background:rgba(0,0,0,.04)}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid #6b7de0;outline-offset:2px}
+.sub{font-size:11px;color:var(--mute);margin:-6px 0 10px}
+.dow,.week{display:grid;grid-template-columns:repeat(7,1fr)}
+.dow div{font-size:11px;color:var(--mute);padding:0 6px 4px}
+.cal{border-left:1px solid var(--line);border-bottom:1px solid var(--line)}
+.week{position:relative;border-top:1px solid var(--line)}
+.cell{border-right:1px solid var(--line);padding:5px 6px;font-size:12px;min-height:96px}
+.cell.out{color:#c4c4c4}
+.cell.today b{background:var(--ink);color:#fff;border-radius:10px;padding:1px 6px;font-weight:500}
+.cell b{font-weight:400}
+.layer{position:absolute;left:0;right:0;top:28px;display:grid;grid-template-columns:repeat(7,1fr);grid-auto-rows:30px;pointer-events:none}
+.seg{position:relative;align-self:center;height:26px}
+.tape{position:absolute;left:2px;right:0;top:0;height:8px;background:var(--c)}
+.seg.en .tape{right:3px}
+.lbl{position:absolute;left:4px;right:0;top:11px;font-size:10px;line-height:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#666}
+.seg.en .lbl{padding-right:30px}
+.seg.one .tape{display:none}
+.seg.one .lbl{left:0;top:6px;font-size:11px;padding-left:32px;color:var(--ink)}
+.thumb{position:absolute;right:-6px;top:4px;width:26px;height:26px;margin-top:-13px;border:2px solid #fff;border-radius:4px;
+ overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.25);pointer-events:auto;z-index:2;background:#eee;
+ transform-origin:right center;transition:transform .18s ease,box-shadow .18s}
+.thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.thumb:hover,.thumb:focus-visible{transform:scale(4.2);z-index:60;box-shadow:0 6px 22px rgba(0,0,0,.3)}
+.seg.one .thumb{top:13px;right:auto;left:0;transform-origin:left center}
+#modal{position:fixed;inset:0;background:rgba(0,0,0,.25);display:none;align-items:center;justify-content:center;z-index:100;padding:16px}
+#modal.on{display:flex}
+.card{background:#fff;border-radius:10px;width:100%;max-width:400px;padding:20px;box-shadow:0 10px 40px rgba(0,0,0,.2)}
+.card h2{font-size:16px;margin:0 0 14px;font-weight:600}
+label{display:block;font-size:12px;color:#666;margin:12px 0 4px}
+input,select{width:100%;font:inherit;font-size:13px;padding:8px 10px;border:1px solid #d8d8d8;border-radius:6px}
+[hidden]{display:none!important}
+.sw{display:flex;gap:8px;flex-wrap:wrap}
+.sw button{width:30px;height:30px;border-radius:50%;padding:0;border:1px solid rgba(0,0,0,.18)}
+.sw button[aria-pressed=true]{outline:2px solid var(--ink);outline-offset:2px}
+.msg{font-size:12px;margin-top:12px;min-height:16px;color:#666;line-height:1.5}
+.msg.err{color:#c0392b}
+.row{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
+.row .ok{background:var(--ink);color:#fff;border-color:var(--ink)}
+@media(max-width:600px){.cell{min-height:70px;font-size:11px}.wrap{padding:12px 10px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1 id="ttl"></h1>
+    <button id="prev" aria-label="이전 달">‹</button>
+    <button id="today">오늘</button>
+    <button id="next" aria-label="다음 달">›</button>
+    <button id="gear" aria-label="설정">설정</button>
+  </header>
+  <p class="sub" id="sub"></p>
+  <div class="dow"><div>일</div><div>월</div><div>화</div><div>수</div><div>목</div><div>금</div><div>토</div></div>
+  <div class="cal" id="cal"></div>
+</div>
+
+<div id="modal" role="dialog" aria-modal="true" aria-labelledby="mt">
+  <div class="card">
+    <h2 id="mt">설정</h2>
+    <label for="tk">노션 API 토큰</label>
+    <input id="tk" type="password" placeholder="ntn_… 또는 secret_…" autocomplete="off">
+    <label for="dbs" id="dbl" hidden>데이터베이스</label>
+    <select id="dbs" hidden></select>
+    <label>배경 색</label>
+    <div class="sw" id="sw"></div>
+    <div class="msg" id="msg"></div>
+    <div class="row"><button id="cancel">닫기</button><button class="ok" id="ok">확인</button></div>
+  </div>
+</div>
+
+<script src="config.js"></script>
+<script>
+const PROXY=window.WASHI_PROXY||"";
+const $=s=>document.querySelector(s);
+const THEMES=[['#ffffff','화이트(기본)'],['#fde8ec','로즈'],['#fdeedd','피치'],['#fff8d6','레몬'],['#e4f4e6','민트'],['#def1f7','스카이'],['#e6e9fb','블루'],['#efe5f8','라일락']];
+const FALL=['#f6b6c1','#f9cfa0','#f7e08a','#a9dbb0','#9fd3e6','#a9b4ee','#cfb0ea'];
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let cfg={theme:0};
+try{cfg=Object.assign(cfg,JSON.parse(localStorage.getItem('washi-cal')||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem('washi-cal',JSON.stringify(cfg))}catch(e){}};
+let view=new Date();view.setDate(1);
+let events=[];const colors={};
+
+const dn=s=>{const[y,m,d]=s.slice(0,10).split('-').map(Number);return Math.floor(Date.UTC(y,m-1,d)/864e5)};
+const ds=n=>new Date(n*864e5).toISOString().slice(0,10);
+const todayN=(()=>{const t=new Date();return Math.floor(Date.UTC(t.getFullYear(),t.getMonth(),t.getDate())/864e5)})();
+
+function range(){
+  const y=view.getFullYear(),m=view.getMonth();
+  const first=Date.UTC(y,m,1)/864e5,start=first-new Date(first*864e5).getUTCDay();
+  const last=Date.UTC(y,m+1,0)/864e5;
+  return{start,end:start+Math.ceil((last-start+1)/7)*7-1,m};
+}
+
+/* ---------- 사진 대표 컬러 추출 ---------- */
+function pastel(r,g,b){const f=v=>Math.round(v*.62+255*.38);return`rgb(${f(r)},${f(g)},${f(b)})`}
+function extract(url){
+  if(colors[url])return Promise.resolve(colors[url]);
+  return new Promise(res=>{
+    const im=new Image();im.crossOrigin='anonymous';
+    im.onload=()=>{try{
+      const c=document.createElement('canvas');c.width=c.height=24;
+      const x=c.getContext('2d');x.drawImage(im,0,0,24,24);
+      const d=x.getImageData(0,0,24,24).data;let R=0,G=0,B=0,W=0;
+      for(let i=0;i<d.length;i+=4){
+        const mx=Math.max(d[i],d[i+1],d[i+2]),mn=Math.min(d[i],d[i+1],d[i+2]),w=(mx-mn)+10;
+        R+=d[i]*w;G+=d[i+1]*w;B+=d[i+2]*w;W+=w;
+      }
+      res(colors[url]=pastel(R/W,G/W,B/W));
+    }catch(e){res(null)}};
+    im.onerror=()=>res(null);im.src=url;
+  });
+}
+async function paintColors(){
+  await Promise.all(events.map(async e=>{if(e.img&&!e.color){e.color=await extract(e.img)}}));
+  render();
+}
+
+/* ---------- 렌더링 ---------- */
+function render(){
+  const{start,end,m}=range();
+  $('#ttl').textContent=`${view.getFullYear()}년 ${m+1}월`;
+  let html='';
+  for(let ws=start;ws<=end;ws+=7){
+    const we=ws+6;
+    const segs=events.filter(e=>e.e>=ws&&e.s<=we)
+      .map(e=>({e,s:Math.max(e.s,ws),n:Math.min(e.e,we)}))
+      .sort((a,b)=>a.s-b.s||(b.n-b.s)-(a.n-a.s));
+    const lanes=[];
+    segs.forEach(g=>{let l=lanes.findIndex(v=>v<g.s);if(l<0){l=lanes.length;lanes.push(0)}lanes[l]=g.n;g.l=l});
+    let cells='';
+    for(let d=ws;d<=we;d++){
+      const dt=new Date(d*864e5),out=dt.getUTCMonth()!==m;
+      cells+=`<div class="cell${out?' out':''}${d===todayN?' today':''}"><b>${dt.getUTCDate()}</b></div>`;
+    }
+    const layer=segs.map(({e,s,n,l})=>{
+      const multi=e.e>e.s,color=e.color||FALL[e.i%7];
+      const cls=`seg${multi?'':' one'}${e.s>=ws&&multi?' st':''}${e.e<=we&&multi?' en':''}`;
+      const thumb=e.img&&e.e===n?`<a class="thumb" href="${esc(e.url)}" target="_blank" rel="noopener" aria-label="${esc(e.title)} 페이지 열기"><img src="${esc(e.img)}" alt=""></a>`:'';
+      return`<div class="${cls}" style="grid-column:${s-ws+1}/${n-ws+2};grid-row:${l+1};--c:${color}"><div class="tape"></div><div class="lbl">${esc(e.title)}</div>${thumb}</div>`;
+    }).join('');
+    const h=Math.max(96,34+lanes.length*30+8);
+    html+=`<div class="week" style="min-height:${h}px"><div style="display:contents">${cells.replace(/class="cell/g,`style="min-height:${h}px" class="cell`)}</div><div class="layer">${layer}</div></div>`;
+  }
+  $('#cal').innerHTML=html;
+  $('#sub').textContent=cfg.token&&cfg.dbId?`연결됨: ${cfg.dbTitle||'데이터베이스'}`:'데모 데이터입니다. 설정에서 노션을 연결하세요.';
+}
+
+/* ---------- 데모 데이터 ---------- */
+function demoImg(a,b){
+  const s=`<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="120" height="120" fill="url(#g)"/><circle cx="82" cy="40" r="16" fill="rgba(255,255,255,.55)"/></svg>`;
+  return'data:image/svg+xml;utf8,'+encodeURIComponent(s);
+}
+function demo(){
+  const{m}=range(),y=view.getFullYear(),f=d=>Math.floor(Date.UTC(y,m,d)/864e5);
+  const P=[['#e8738a','#f5b1c0'],['#e9a24f','#f5d09c'],['#e3c13e','#f6e69a'],['#5fb36e','#b5e0bb'],['#4aa5c7','#a7dcec'],['#6c7de0','#b9c1f4'],['#a874d6','#d8bcf0']];
+  const L=[[2,5,'제주 여행'],[8,8,'브런치'],[11,13,'친구 집들이'],[16,20,'바다 캠핑'],[22,23,'전시 보러 가기'],[26,29,'연말 휴가']];
+  return L.map(([a,b,t],i)=>({i,title:t,s:f(a),e:f(b),img:demoImg(...P[i]),url:'https://www.notion.so'}));
+}
+
+/* ---------- 노션 API ---------- */
+async function api(path,body){
+  const url=PROXY?PROXY.replace(/\/$/,'')+path:'api/notion?path='+encodeURIComponent(path);
+  let r,t,j;
+  try{
+    r=await fetch(url,{method:body?'POST':'GET',headers:{'Authorization':'Bearer '+cfg.token,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
+    t=await r.text();
+  }catch(e){throw new Error('서버에 연결하지 못했어요. ('+e.message+')')}
+  try{j=JSON.parse(t)}catch(e){throw new Error(r.status===404?'서버 함수(api/notion)를 찾을 수 없어요. Cloudflare Pages로 배포했는지 확인해 주세요.':'응답을 읽을 수 없어요. (상태 '+r.status+')')}
+  if(!r.ok)throw new Error(j.message||('오류 '+r.status));
+  return j;
+}
+function pick(db){
+  const ent=Object.entries(db.properties);
+  return{id:db.id,title:(db.title||[]).map(t=>t.plain_text).join('')||'제목 없음',
+    dateProp:(ent.find(([,p])=>p.type==='date')||[])[0],
+    fileProp:(ent.find(([,p])=>p.type==='files')||[])[0]||null,
+    titleProp:(ent.find(([,p])=>p.type==='title')||[])[0]};
+}
+function useDb(d){
+  cfg.dbId=d.id;cfg.dbTitle=d.title;cfg.dateProp=d.dateProp;cfg.fileProp=d.fileProp;cfg.titleProp=d.titleProp;save();
+}
+async function connect(){
+  const j=await api('/v1/search',{filter:{property:'object',value:'database'},page_size:50});
+  const dbs=j.results.map(pick).filter(d=>d.dateProp);
+  if(!dbs.length)throw new Error('연결된 데이터베이스가 없어요. 노션에서 데이터베이스의 ··· > 연결 추가로 이 통합을 연결해 주세요. (날짜 속성이 필요해요)');
+  cfg.dbs=dbs;
+  useDb(dbs.find(d=>d.id===cfg.dbId)||dbs.find(d=>d.fileProp)||dbs[0]);
+}
+async function loadNotion(){
+  const{start,end}=range();
+  let out=[],cursor;
+  for(let k=0;k<3;k++){
+    const j=await api(`/v1/databases/${cfg.dbId}/query`,{page_size:100,start_cursor:cursor,
+      filter:{property:cfg.dateProp,date:{on_or_before:ds(end)}},
+      sorts:[{property:cfg.dateProp,direction:'descending'}]});
+    out=out.concat(j.results);
+    if(!j.has_more)break;cursor=j.next_cursor;
+  }
+  events=out.flatMap((p,i)=>{
+    const d=p.properties[cfg.dateProp]?.date;if(!d)return[];
+    const s=dn(d.start),e=d.end?dn(d.end):s;
+    if(e<start)return[];
+    const f=cfg.fileProp&&p.properties[cfg.fileProp]?.files?.[0];
+    const img=(f&&(f.file?.url||f.external?.url))||p.cover?.file?.url||p.cover?.external?.url||'';
+    const title=(p.properties[cfg.titleProp]?.title||[]).map(t=>t.plain_text).join('')||'제목 없음';
+    return[{i,title,s,e,img,url:p.url}];
+  });
+}
+async function load(){
+  if(cfg.token){
+    try{if(!cfg.dbId||!cfg.dateProp)await connect();await loadNotion()}catch(e){events=[];$('#sub').textContent='불러오기 실패: '+e.message;render();$('#sub').textContent='불러오기 실패: '+e.message;return}
+  }else events=demo();
+  render();paintColors();
+}
+
+/* ---------- 설정 ---------- */
+function applyTheme(){document.documentElement.style.setProperty('--bg',THEMES[cfg.theme||0][0])}
+function drawSw(){
+  $('#sw').innerHTML=THEMES.map((t,i)=>`<button type="button" title="${t[1]}" aria-label="${t[1]}" aria-pressed="${(cfg.theme||0)===i}" data-i="${i}" style="background:${t[0]}"></button>`).join('');
+}
+$('#sw').onclick=e=>{const b=e.target.closest('button');if(!b)return;cfg.theme=+b.dataset.i;applyTheme();drawSw()};
+const setMsg=(t,err)=>{const m=$('#msg');m.textContent=t;m.className='msg'+(err?' err':'')};
+$('#gear').onclick=()=>{$('#tk').value=cfg.token||'';setMsg('');drawSw();drawDbs();$('#modal').classList.add('on')};
+$('#cancel').onclick=()=>$('#modal').classList.remove('on');
+function drawDbs(){
+  const many=(cfg.dbs||[]).length>1;
+  $('#dbs').hidden=$('#dbl').hidden=!many;
+  if(many){$('#dbs').innerHTML=cfg.dbs.map(d=>`<option value="${d.id}"${d.id===cfg.dbId?' selected':''}>${esc(d.title)}</option>`).join('')}
+}
+$('#dbs').onchange=()=>{useDb(cfg.dbs.find(d=>d.id===$('#dbs').value));load()};
+$('#tk').addEventListener('paste',()=>setTimeout(()=>$('#ok').click(),60));
+$('#ok').onclick=async()=>{
+  const t=$('#tk').value.trim();
+  if(t!==cfg.token){cfg.dbId='';cfg.dbs=[]}
+  cfg.token=t;
+  if(!t){cfg.dbId='';cfg.dbs=[];save();$('#modal').classList.remove('on');load();return}
+  setMsg('데이터베이스를 찾는 중…');
+  try{await connect();drawDbs();setMsg(`연결됨: ${cfg.dbTitle}`);await load();setTimeout(()=>$('#modal').classList.remove('on'),800)}
+  catch(e){setMsg(e.message,true)}
+};
+$('#prev').onclick=()=>{view.setMonth(view.getMonth()-1);load()};
+$('#next').onclick=()=>{view.setMonth(view.getMonth()+1);load()};
+$('#today').onclick=()=>{view=new Date();view.setDate(1);load()};
+document.addEventListener('keydown',e=>{if(e.key==='Escape')$('#modal').classList.remove('on')});
+
+applyTheme();load();
+</script>
+</body>
+</html>
